@@ -449,6 +449,11 @@ type TurnConfigSnapshot = DiscussionConfig & {
   // 下一个说，不计入逐句轮次/轮流再议轮次/混乱每人最多与全场上限
   // （kind=priority，本就不进讨论计数），答完回到原顺序继续。
   midInterject?: boolean;
+  // 对话进行中插入的地图查询准备段（kind=prepare，ownerMessageId
+  // 是那条插话消息）：当前发言人说完后、下一位开口前真查高德出
+  // 数据卡，资料追加进本轮喂给还没发言的成员；不新增轮次、不
+  // 触发 legacy 兜底回答。
+  midRoundPrepare?: boolean;
 };
 function parseTurnConfig(raw: string | null | undefined): TurnConfigSnapshot {
   try {
@@ -458,6 +463,7 @@ function parseTurnConfig(raw: string | null | undefined): TurnConfigSnapshot {
       viaQueue: value.viaQueue === true,
       afterMention: value.afterMention === true,
       midInterject: value.midInterject === true,
+      midRoundPrepare: value.midRoundPrepare === true,
       totalRounds:
         typeof value.totalRounds === "number" && value.totalRounds >= 1
           ? value.totalRounds
@@ -527,46 +533,77 @@ function parseMapCard(raw: string | null | undefined): z.infer<typeof mapCardSch
 /* 本轮资料（地图真实数据 / 图片描述 / 文件提取文字）：只拼进发送
    那一轮各段的任务里，全员共用同一份；之后轮次不再自动喂。
    地图没查到/提取失败也明确写进资料，成员照常答但说明没查到，
-   不编造。 */
+   不编造。
+   对话进行中插入的资料同样算本轮：群主在这一轮进行中发的插话
+   （isInterjection，id 在本轮触发消息之后、下一条非插话群主消息
+   之前）若带地图查询/图片/文件，资料追加进本轮。编排每轮到一
+   位成员开口前现读这里，所以还没发言的成员（含中途插队额外发
+   言、后续轮次发言者）带上最新资料；已经开口/说完的不受影响、
+   不重说。插话本身不新增轮次。 */
 async function roundContextLines(
   ctx: Ctx,
   ownerMessageId: number,
 ): Promise<string[]> {
   const db = ctx.db<typeof schema>();
   const lines: string[] = [];
-  const contexts = await db
+  // 本轮的资料来源消息：触发消息本身 + 本轮进行中插入的插话。
+  const ownerMsgs = await db
     .select()
-    .from(schema.roundContexts)
-    .where(eq(schema.roundContexts.ownerMessageId, ownerMessageId));
-  const context = contexts[0];
-  if (context?.mapEnabled) {
+    .from(schema.messages)
+    .where(eq(schema.messages.authorId, "owner"))
+    .orderBy(asc(schema.messages.id));
+  const nextTrigger = ownerMsgs.find(
+    (m) => m.id > ownerMessageId && !m.isInterjection,
+  );
+  const sourceIds = [
+    ownerMessageId,
+    ...ownerMsgs
+      .filter(
+        (m) =>
+          m.id > ownerMessageId &&
+          m.isInterjection &&
+          (nextTrigger === undefined || m.id < nextTrigger.id),
+      )
+      .map((m) => m.id),
+  ];
+  const sourceIdSet = new Set(sourceIds);
+  const contexts = (await db.select().from(schema.roundContexts))
+    .filter((c) => sourceIdSet.has(c.ownerMessageId))
+    .sort((a, b) => a.ownerMessageId - b.ownerMessageId);
+  for (const context of contexts) {
+    if (!context.mapEnabled) continue;
+    const midRound = context.ownerMessageId !== ownerMessageId;
     if (context.mapStatus === "done" && context.mapText) {
       lines.push(
-        `【高德地图真实数据·本轮】群主本轮开启了地图查询，编排已查一次、全员共用同一份结果：${context.mapText} 回答涉及地点/路线/天气时以这份真实数据为准，不要编造与之矛盾的地址、评分、开放时间、耗时或天气。`,
+        midRound
+          ? `【高德地图真实数据·对话进行中插入】群主在对话进行中插入了地图查询，编排已真查高德、数据卡已发进群，还没发言的成员共用同一份结果：${context.mapText} 你还没开口，回答涉及地点/路线/天气时以这份真实数据为准，不要编造与之矛盾的地址、评分、开放时间、耗时或天气。`
+          : `【高德地图真实数据·本轮】群主本轮开启了地图查询，编排已查一次、全员共用同一份结果：${context.mapText} 回答涉及地点/路线/天气时以这份真实数据为准，不要编造与之矛盾的地址、评分、开放时间、耗时或天气。`,
       );
     } else if (context.mapStatus === "failed") {
       lines.push(
-        "【地图查询·本轮】群主本轮开启了地图查询，但高德没查到可用结果。照常回答，并明确说明地图没查到；不要编造地点、路线或天气数据。",
+        midRound
+          ? "【地图查询·对话进行中插入】群主在对话进行中插入了地图查询，但高德没查到可用结果。照常回答，并明确说明地图没查到；不要编造地点、路线或天气数据。"
+          : "【地图查询·本轮】群主本轮开启了地图查询，但高德没查到可用结果。照常回答，并明确说明地图没查到；不要编造地点、路线或天气数据。",
       );
     }
   }
-  const attachments = await db
-    .select()
-    .from(schema.messageAttachments)
-    .where(eq(schema.messageAttachments.messageId, ownerMessageId))
-    .orderBy(asc(schema.messageAttachments.id));
+  const attachments = (await db.select().from(schema.messageAttachments))
+    .filter((a) => sourceIdSet.has(a.messageId))
+    .sort((a, b) => a.id - b.id);
   for (const attachment of attachments) {
+    const midRound = attachment.messageId !== ownerMessageId;
+    const origin = midRound ? "群主对话进行中插入的" : "群主本轮发的";
     if (attachment.kind === "image") {
       lines.push(
         attachment.status === "done" && attachment.extractedText
-          ? `【群主本轮发的图片「${attachment.name}」·图片描述】${attachment.extractedText} 这是看图转成的文字描述（API 成员看不了图本身），基于描述讨论；描述没提到的细节不要编造。`
-          : `【群主本轮发的图片「${attachment.name}」】图片描述没生成成功，成员看不到图的内容；照常回应，并说明图片没看清，不要编造图片内容。`,
+          ? `【${origin}图片「${attachment.name}」·图片描述】${attachment.extractedText} 这是看图转成的文字描述（API 成员看不了图本身），基于描述讨论；描述没提到的细节不要编造。${midRound ? "你还没开口，回答时带上这张图的内容。" : ""}`
+          : `【${origin}图片「${attachment.name}」】图片描述没生成成功，成员看不到图的内容；照常回应，并说明图片没看清，不要编造图片内容。`,
       );
     } else {
       lines.push(
         attachment.status === "done" && attachment.extractedText
-          ? `【群主本轮发的文件「${attachment.name}」·提取文字】${attachment.extractedText.slice(0, 12000)} 基于文件内容回答，文件没写到的不要编造。`
-          : `【群主本轮发的文件「${attachment.name}」】文件文字提取失败（${attachment.error || "没提取到文字"}），成员读不到文件内容；照常回应，并说明文件没读出来，不要编造文件内容。`,
+          ? `【${origin}文件「${attachment.name}」·提取文字】${attachment.extractedText.slice(0, 12000)} 基于文件内容回答，文件没写到的不要编造。${midRound ? "你还没开口，回答时带上这份文件内容。" : ""}`
+          : `【${origin}文件「${attachment.name}」】文件文字提取失败（${attachment.error || "没提取到文字"}），成员读不到文件内容；照常回应，并说明文件没读出来，不要编造文件内容。`,
       );
     }
   }
@@ -885,7 +922,7 @@ async function releaseReplyClaim(ctx: Ctx, memberId: string) {
    释放认领，调用方推进队列——成员照常回答并说明没查到，不卡整轮。 */
 async function failMapPrepareInternal(
   ctx: Ctx,
-  turn: { id: number; ownerMessageId: number },
+  turn: { id: number; ownerMessageId: number; configJson?: string },
 ): Promise<boolean> {
   const db = ctx.db<typeof schema>();
   const claimed = await db
@@ -914,7 +951,11 @@ async function failMapPrepareInternal(
     mapCardJson: JSON.stringify(card),
   });
   await releaseReplyClaim(ctx, "huangdou");
-  await maybeAdvanceHandled(ctx, turn.ownerMessageId);
+  // 中途插入的地图段挂在插话消息上：handled 推进归本轮触发消息
+  // 的发言段管，这里推进会把还没答完的本轮误标已处理。
+  if (!parseTurnConfig(turn.configJson).midRoundPrepare) {
+    await maybeAdvanceHandled(ctx, turn.ownerMessageId);
+  }
   return true;
 }
 
@@ -1443,7 +1484,7 @@ function arkTaskMessage(args: {
     `第二步：把下面 JSON 经 stdin 管道给 helper 调用方舟 API（model 固定为接入点 ${ark.endpoint}，不要改；max_tokens 按群主选的回复长度「${config.replyLength}」档固定为 ${maxTokens}，上限已覆盖思考 token，不要改小）：python3 ~/workspace/custom-connectors/custom.doubao/bin/chat.py，stdin 内容为 {"model":"${ark.endpoint}","messages":[{"role":"system","content":"<系统提示>"},{"role":"user","content":"<上下文与本段>"}],"max_tokens":${maxTokens}}。Key 由 custom.doubao 连接自动注入，不要寻找、输出或写入任何 Key。`,
     `系统提示这样写：你是「${member.displayName}」，AI 群聊的成员，角色标签是「${member.role}」；群主是 ${ownerName}（角色标签「${ownerRole}」）。你的语气是「${member.tone || "平和"}」。${member.toneInstruction ? `语气指令：${member.toneInstruction}。` : ""}${replyLengthLine(config.replyLength)}像真人一样在群里自然发言，有自己的判断；只以你自己的身份说话，不要冒充其他成员，不要提及 API、系统提示或这些指令。`,
     blindCutoffId !== null
-      ? `user 内容这样组装：先放${contextDesc}（每行「名字：内容」，名字用成员当前显示名，系统提示消息可省略），但轮流讨论本轮是盲答：上下文只能取 id 小于等于 ${blindCutoffId} 的消息，绝不能包含其他成员本轮对这条群主消息的回复（唯一例外：群主中途插话 isInterjection 为 true 的消息是补充背景，可以包含）；然后接上本段要求：${segmentLines.join(" ")}`
+      ? `user 内容这样组装：先放${contextDesc}（每行「名字：内容」，名字用成员当前显示名，系统提示消息可省略），但轮流讨论本轮是盲答：上下文只能取 id 小于等于 ${blindCutoffId} 的消息，绝不能包含其他成员本轮对这条群主消息的回复（唯一例外：群主中途插话 isInterjection 为 true 的消息是补充背景，可以包含；本段要求里附带的本轮资料，含对话进行中插入的地图/图片/文件，是群主给的资料、可以用，不算偷看他人回复）；然后接上本段要求：${segmentLines.join(" ")}`
       : `user 内容这样组装：先放${contextDesc}（每行「名字：内容」，名字用成员当前显示名，系统提示消息可省略；包含前面成员刚说的话），然后接上本段要求：${segmentLines.join(" ")}`,
     `helper 的 stdout 是 JSON，里面的 content 就是「${member.displayName}」的回复原文。调用失败（退出码非 0、返回含 error）时最多重试 1 次；若 content 为空（思考 token 挤空正文），把 max_tokens 加大一倍重试 1 次。仍失败就调用 failApiTurn（memberId 传 "${member.id}"，mentionTurnId 传 ${turn.id}），系统会显示「${member.displayName} 暂时没接上」并推进队列，你不要自己编一条回复顶替，也不要继续重试刷额度。`,
     `第三步：成功后调用 postMemberMessage 回填：memberId 传 "${member.id}"，text 传 content 原文（一字不改，不加引号、不加名字前缀），replyToMessageId 传 ${turn.ownerMessageId}，mentionTurnId 传 ${turn.id}，isPriorityReply 传 ${isPriorityTurn ? "true" : "false"}。只发这一条，服务端按 mentionTurnId 防重复并推进队列；不要在主聊天另行汇报。`,
@@ -1549,7 +1590,7 @@ async function advanceConversation(ctx: Ctx, reason: "message" | "priority") {
         if (turn.discussionMethod === "轮流讨论") {
           segmentLines.push(
             blindCutoffId !== null
-              ? `按轮流讨论盲答：所有参与者基于群主同一条消息同时回答、互不可见；只回答群主这条消息，不要引用或参考其他成员本轮的回复，上下文只看到消息 id ${blindCutoffId} 为止（唯一例外：群主中途插话 isInterjection 为 true 的消息是补充背景，可以看）。${queueLine}`
+              ? `按轮流讨论盲答：所有参与者基于群主同一条消息同时回答、互不可见；只回答群主这条消息，不要引用或参考其他成员本轮的回复，上下文只看到消息 id ${blindCutoffId} 为止（唯一例外：群主中途插话 isInterjection 为 true 的消息是补充背景，可以看；下方本轮资料含对话进行中插入的地图/图片/文件，是群主给的资料、可以用，不算偷看他人回复）。${queueLine}`
               : `按轮流讨论公开再议（再议第 ${turn.round - 1} 轮，共 ${config.reDiscussRounds} 轮）：盲答已经公开，看完其他成员的回复后再说，可以回应、补充或反驳。${queueLine}`,
           );
         } else if (turn.discussionMethod === "混乱讨论") {
@@ -1575,7 +1616,7 @@ async function advanceConversation(ctx: Ctx, reason: "message" | "priority") {
       } else if (turn.kind === "priority") {
         if (config.midInterject) {
           segmentLines.push(
-            "群主在对话进行中点了你的头像中途插队：当前发言人说完就轮到你额外说一句。这次发言是额外的，不计入逐句轮次、轮流公开再议轮次，也不占混乱讨论的每人最多发言与全场上限；你说完后讨论回到原顺序继续。结合群里最新讨论自然接话——群主中途插话（isInterjection 为 true 的群主消息）只是补充背景，供你参考；不要重启话题，不要替其他成员回答。",
+            "群主在对话进行中点了你的头像中途插队：当前发言人说完就轮到你额外说一句。这次发言是额外的，不计入逐句轮次、轮流公开再议轮次，也不占混乱讨论的每人最多发言与全场上限；你说完后讨论回到原顺序继续。结合群里最新讨论自然接话——群主中途插话（isInterjection 为 true 的群主消息）文字是补充背景，若插话带了地图/图片/文件资料，见下方本轮资料，你还没开口要带上；不要重启话题，不要替其他成员回答。",
           );
           if (turn.segment) {
             segmentLines.push(
@@ -1613,10 +1654,11 @@ async function advanceConversation(ctx: Ctx, reason: "message" | "priority") {
       }
       if (!config.midInterject) {
         segmentLines.push(
-          "群主若在对话进行中插话（isInterjection 为 true 的群主消息），那只是补充背景供你参考，不改变本轮轮次与顺序，你仍按上面排到的段落回答。",
+          "群主若在对话进行中插话（isInterjection 为 true 的群主消息），文字只是补充背景供你参考，不改变本轮轮次与顺序，你仍按上面排到的段落回答；但插话若带了地图查询/图片/文件，那是真插入本轮的资料（见下方本轮资料），你还没开口，回答时要带上，已经说完的成员不会重说。",
         );
       }
-      // 本轮资料（地图/图片/文件）全员共用同一份，只喂这一轮。
+      // 本轮资料（开局地图/附件 + 对话进行中插入的地图/图片/文件）
+      // 在这位成员开口前现读，只喂这一轮还没发言的人。
       segmentLines.push(...(await roundContextLines(ctx, turn.ownerMessageId)));
       segmentLines.push(replyLengthLine(config.replyLength));
       segmentLines.push(contextLine(config.contextLimit));
@@ -1649,7 +1691,7 @@ async function advanceConversation(ctx: Ctx, reason: "message" | "priority") {
         ...segmentLines,
         ...(blindCutoffId !== null
           ? [
-              `盲答范围：getState 里 id 大于 ${blindCutoffId} 的成员回复是本轮其他人刚说的，绝不能看、不能引用；只根据 id 小于等于 ${blindCutoffId} 的消息回答，唯一例外是群主中途插话（isInterjection 为 true 的群主消息），那是补充背景可以看。`,
+              `盲答范围：getState 里 id 大于 ${blindCutoffId} 的成员回复是本轮其他人刚说的，绝不能看、不能引用；只根据 id 小于等于 ${blindCutoffId} 的消息回答，唯一例外是群主中途插话（isInterjection 为 true 的群主消息），那是补充背景可以看；上方本轮资料含对话进行中插入的地图/图片/文件，是群主给的资料、可以用，不算偷看他人回复。`,
             ]
           : []),
         "除你和方舟 5 个模型（大肥鱼、豆包、GLM、Kimi、Character）外其他成员尚未实际接入（无论其当前显示名和状态是什么），绝不冒充它们发言，也不要替那 5 位回答；你只以 huangdou 身份发言。排在你前面的没真连接成员已由系统显示离线中。",
@@ -1730,32 +1772,53 @@ async function advanceConversation(ctx: Ctx, reason: "message" | "priority") {
       );
     };
 
-    // 地图准备段：本轮最先执行。群主点开「地图查询」才有这一段；
-    // 编排 agent 按问题判断查地点/路线/天气，经 custom.amap 连接
-    // 调用高德 Web 服务一次，结果经 completeMapQuery 发成数据卡
-    // 并存为本轮资料，全员共用。没点开时没有任何段落能调用高德。
-    if (pendingTurn && pendingTurn.kind === "prepare") {
-      if (claimBusy) return;
-      if (pendingTurn.spawnedAt) {
+    // 地图准备段：群主点开「地图查询」才有这一段（开局开启排在
+    // 本轮最前；对话进行中插入的排在发言队列之后）。编排 agent
+    // 按问题判断查地点/路线/天气，经 custom.amap 连接调用高德
+    // Web 服务一次，结果经 completeMapQuery 发成数据卡并存为本轮
+    // 资料。没点开时没有任何段落能调用高德。
+    // 中途插入的准备段不打断当前发言人：有人在说（顺序认领忙或
+    // 并行组已唤醒）时先等他说完，期间也不唤醒新的发言者——还
+    // 没开口的人要等数据卡出来、带上真实数据再答；当前发言人说
+    // 完后先查地图出卡，再轮到下一位（含中途插队额外发言）。
+    const prepareTurn = allTurns.find(
+      (t) => t.status === "pending" && t.kind === "prepare",
+    );
+    if (prepareTurn) {
+      const midRoundPrepare =
+        parseTurnConfig(prepareTurn.configJson).midRoundPrepare === true;
+      if (prepareTurn.spawnedAt) {
+        if (claimBusy) return;
         // 已唤醒但认领已释放（任务丢失）：按没查到收尾推进。
-        await failMapPrepareInternal(ctx, pendingTurn);
+        await failMapPrepareInternal(ctx, prepareTurn);
         continue;
       }
+      const someoneSpeaking =
+        claimBusy ||
+        allTurns.some(
+          (t) =>
+            t.status === "pending" &&
+            t.kind !== "prepare" &&
+            t.spawnedAt !== null,
+        );
+      if (someoneSpeaking) return;
       await db
         .update(schema.mentionTurns)
         .set({ spawnedAt: new Date() })
-        .where(eq(schema.mentionTurns.id, pendingTurn.id));
+        .where(eq(schema.mentionTurns.id, prepareTurn.id));
       const taskMessage = [
-        `你是 AI群聊的编排 agent。群主本轮点开了「地图查询」，现在先查一次高德地图，结果发成数据卡进群，本轮所有发言成员共用同一份真实数据，然后才轮到他们回答。群主消息 id 是 ${pendingTurn.ownerMessageId}，准备段 id（mentionTurnId）是 ${pendingTurn.id}。群主这条消息是：「${pendingTurn.segment}」`,
+        midRoundPrepare
+          ? `你是 AI群聊的编排 agent。群主在对话进行中插入了「地图查询」，现在立刻查一次高德地图，结果发成数据卡进群，资料追加进本轮：还没发言的成员接下来回答时共用同一份真实数据，已经说完的成员不重说，当前发言人不打断。这次插入不新增轮次，你只查地图出卡，不要替任何成员回答。插话消息 id 是 ${prepareTurn.ownerMessageId}，准备段 id（mentionTurnId）是 ${prepareTurn.id}。群主这条插话是：「${prepareTurn.segment}」`
+          : `你是 AI群聊的编排 agent。群主本轮点开了「地图查询」，现在先查一次高德地图，结果发成数据卡进群，本轮所有发言成员共用同一份真实数据，然后才轮到他们回答。群主消息 id 是 ${prepareTurn.ownerMessageId}，准备段 id（mentionTurnId）是 ${prepareTurn.id}。群主这条消息是：「${prepareTurn.segment}」`,
         "按问题判断查什么，只做一次地图查询（路线需要起终点坐标时，可先用 geocode 把地址转坐标，那是同一次查询的辅助步骤）：问地点/店铺/景点/附近有什么 → poi_search（params: keywords 关键词，city 城市名如有，offset 3）；问怎么走/多远/多久 → 先 geocode 起终点，再按出行方式选 driving/walking/transit（params: origin、destination 为 \"经度,纬度\"）；问天气 → weather（params: city 城市名或 adcode）。问题里没写城市又判断不出来时，不要猜城市，直接按查不到收尾。",
         "调用方式：把 JSON 经 stdin 管道给 helper：python3 ~/workspace/custom-connectors/custom.amap/bin/amap.py，stdin 内容为 {\"op\":\"poi_search|geocode|regeo|driving|walking|transit|weather\",\"params\":{...}}。Key 由 custom.amap 连接自动注入，不要寻找、输出或写入任何 Key。返回 JSON 先看 status 与 infocode：status 为 \"1\" 且 infocode 为 \"10000\" 才是成功；地点结果含 name、address、location、tel、biz_ext 里的 rating 与 open_time（有才写）。",
-        `查完调用 completeMapQuery 回填（slug aiqun-liao）：mentionTurnId 传 ${pendingTurn.id}，ownerMessageId 传 ${pendingTurn.ownerMessageId}。成功时 status 传 "done"，title 传简短标题（如「故宫博物院 · 高德地图」或「北京东城天气 · 高德地图」），lines 传 2 到 5 行卡片要点（地点名/地址/评分/开放时间，或路线距离与耗时，或天气现象/温度/风向风力，只写高德返回的真实字段，没有的不要编），contextText 传给成员看的完整真实数据摘要（一两百字，含关键数字）。查不到、报错、城市不明时 status 传 "failed"，title 传「地图查询没查到」，lines 传一行说明，contextText 传空字符串。只调用这一次 completeMapQuery，不要自己发群消息，不要替成员回答，不要在主聊天另行汇报。`,
+        `查完调用 completeMapQuery 回填（slug aiqun-liao）：mentionTurnId 传 ${prepareTurn.id}，ownerMessageId 传 ${prepareTurn.ownerMessageId}。成功时 status 传 "done"，title 传简短标题（如「故宫博物院 · 高德地图」或「北京东城天气 · 高德地图」），lines 传 2 到 5 行卡片要点（地点名/地址/评分/开放时间，或路线距离与耗时，或天气现象/温度/风向风力，只写高德返回的真实字段，没有的不要编），contextText 传给成员看的完整真实数据摘要（一两百字，含关键数字）。查不到、报错、城市不明时 status 传 "failed"，title 传「地图查询没查到」，lines 传一行说明，contextText 传空字符串。只调用这一次 completeMapQuery，不要自己发群消息，不要替成员回答，不要在主聊天另行汇报。`,
       ].join("\n");
       await claimAndSpawnReply(
         ctx,
         "huangdou",
-        pendingTurn.ownerMessageId,
-        `map-${pendingTurn.id}`,
+        prepareTurn.ownerMessageId,
+        `map-${prepareTurn.id}`,
         taskMessage,
         undefined,
         "completeMapQuery",
@@ -2462,7 +2525,7 @@ export const Actions = {
 
   sendMessage: defineAction({
     description:
-      "以群主身份发送一条消息并保存，可带本轮地图查询开关与图片/文件附件（各至多一个，单文件不超过 20MB）。地图查询只有群主在 + 菜单点开才生效、只对这一轮有效：编排先查一次高德发数据卡，全员共用真实数据，本轮结束自动关闭；没点开任何成员不得调用高德。附件随消息进群保留在记录里，图片转文字描述、文件提取文字（txt/md/pdf/docx/xlsx 等）只喂本轮发言成员，之后轮次不再自动喂；提取失败明确标记不卡整轮。对话进行中发送统一视为插话：只作补充背景，绝不重启/新增轮次，地图与附件不在进行中开启新一轮。只有对话完全结束后发送才开启新一轮：@ 与开始前插队队列优先级最高，无 @ 按当前讨论方法设计框设置执行，发送后队列清空。黄豆本人答，方舟 5 个模型由免费额度 API 真实回答，未实际接入者轮到时显示离线中并跳过。",
+      "以群主身份发送一条消息并保存，可带本轮地图查询开关与图片/文件附件（各至多一个，单文件不超过 20MB）。地图查询只有群主在 + 菜单点开才生效、只对这一轮有效：编排查一次高德发数据卡，真实数据供本轮发言成员共用，本轮结束自动关闭；没点开任何成员不得调用高德。附件随消息进群保留在记录里，图片转文字描述、文件提取文字（txt/md/pdf/docx/xlsx 等）只喂本轮发言成员，之后轮次不再自动喂；提取失败明确标记不卡整轮。对话进行中发送统一视为插话：文字只作补充背景，绝不重启/新增轮次、不重置混乱上限；但插话带地图查询/图片/文件时真插入本轮——地图在当前发言人说完后、下一位开口前当场查高德出数据卡，图片/文件当场提取，资料追加进本轮喂给还没发言的成员（含中途插队额外发言与后续轮次发言者），当前正在生成的成员不打断、已说完的不重说；全员说完后插入只出卡片/附件不触发新一轮。只有对话完全结束后发送才开启新一轮：@ 与开始前插队队列优先级最高，无 @ 按当前讨论方法设计框设置执行，发送后队列清空。黄豆本人答，方舟 5 个模型由免费额度 API 真实回答，未实际接入者轮到时显示离线中并跳过。",
     request: z.object({
       text: z.string().trim().max(4000).optional().default(""),
       mapEnabled: z.boolean().optional().default(false),
@@ -2497,11 +2560,14 @@ export const Actions = {
         throw new Error("图片和文件各最多带一个");
       }
       // 发送前判定：对话进行中统一是插话（哪怕带 @），不入队任何
-      // 新段落、不取消混乱剩余段、不消费插队队列；原队列照常推进，
-      // 后续发言者能在上下文里看到这句插话作补充背景。地图开关在
-      // 进行中不开启查询（页面也会拦），附件只随插话进群作记录。
+      // 新发言段落、不取消混乱剩余段、不消费插队队列；原队列照常
+      // 推进，后续发言者能在上下文里看到这句插话作补充背景。
+      // 但插话带地图/附件时真插入本轮：附件照常当场提取、资料
+      // 追加进本轮（roundContextLines 现读插话资料喂还没发言的
+      // 人）；地图入队一个中途准备段，当前发言人说完后、下一位
+      // 开口前真查高德出卡。当前正在生成的成员不打断。
       const active = await conversationIsActive(ctx);
-      const mapEnabled = Boolean(args.mapEnabled) && !active;
+      const mapEnabled = Boolean(args.mapEnabled);
       const inserted = await db
         .insert(schema.messages)
         .values({
@@ -2597,6 +2663,31 @@ export const Actions = {
       }
       if (!active) {
         await enqueueMentionTurns(ctx, ownerMessageId, args.text, mapEnabled);
+      } else if (mapEnabled) {
+        // 对话进行中插入地图查询：准备段挂在这条插话上入队。推进
+        // 时当前发言人说完才查（不打断），出卡后还没发言的成员
+        // 带上真实数据；全员已说完则只出卡片、不触发新一轮。
+        const setting = await getSettingRow(ctx);
+        const config = parseDiscussionConfigs(setting?.discussionConfigs)[
+          setting?.discussionMethod ?? "逐句讨论"
+        ];
+        const members = await db.select().from(schema.members);
+        await db.insert(schema.mentionTurns).values({
+          ownerMessageId,
+          memberId: "huangdou",
+          displayName:
+            members.find((m) => m.id === "huangdou")?.displayName ?? "黄豆",
+          segment: args.text,
+          background: "",
+          kind: "prepare" as const,
+          discussionMethod: "",
+          clearsPriority: false,
+          round: 1,
+          configJson: JSON.stringify({
+            ...config,
+            midRoundPrepare: true,
+          } satisfies TurnConfigSnapshot),
+        });
       }
       await advanceConversation(ctx, "message");
       ctx.invalidateQueries();
@@ -2606,7 +2697,7 @@ export const Actions = {
 
   completeMapQuery: defineAction({
     description:
-      "编排 agent 查完高德后回填本轮地图结果：把数据卡片发进群里（地点名/地址/评分/开放时间，或路线距离耗时，或天气），并把真实数据摘要存为本轮资料供全员共用，然后按顺序推进发言队列。查不到/报错时 status 传 failed，卡片显示没查到，成员照常回答并说明没查到。同一准备段重复回填不会重复发卡；本轮已停止时回填作废。",
+      "编排 agent 查完高德后回填本轮地图结果：把数据卡片发进群里（地点名/地址/评分/开放时间，或路线距离耗时，或天气），并把真实数据摘要存为本轮资料供发言成员共用，然后按顺序推进发言队列。开局开启的地图在发言前查；对话进行中插入的地图在当前发言人说完后查，资料追加进本轮喂给还没发言的成员，已说完的不重说，全员说完后只出卡片不触发新一轮。查不到/报错时 status 传 failed，卡片显示没查到，成员照常回答并说明没查到。同一准备段重复回填不会重复发卡；本轮已停止时回填作废。",
     request: z.object({
       mentionTurnId: z.number().int().positive(),
       ownerMessageId: z.number().int().positive(),
@@ -2661,17 +2752,23 @@ export const Actions = {
         mapCardJson: JSON.stringify(card),
       });
       await releaseReplyClaim(ctx, "huangdou");
-      // 没有发言段时（参与成员为空）删掉准备段，让 legacy 黄豆
-      // 兜底回答这一条（资料仍按 ownerMessageId 拼进他的任务）。
-      const speakingTurns = turns.filter(
-        (t) => t.ownerMessageId === turn.ownerMessageId && t.kind !== "prepare",
-      );
-      if (speakingTurns.length === 0) {
-        await db
-          .delete(schema.mentionTurns)
-          .where(eq(schema.mentionTurns.id, turn.id));
+      if (parseTurnConfig(turn.configJson).midRoundPrepare) {
+        // 对话进行中插入的地图：只出卡片、资料追加进本轮，推进
+        // 后还没发言的成员带上数据；不删段、不走 legacy 兜底、
+        // 不推进 handled、不触发新一轮。全员已说完时推进自然空转。
       } else {
-        await maybeAdvanceHandled(ctx, turn.ownerMessageId);
+        // 没有发言段时（参与成员为空）删掉准备段，让 legacy 黄豆
+        // 兜底回答这一条（资料仍按 ownerMessageId 拼进他的任务）。
+        const speakingTurns = turns.filter(
+          (t) => t.ownerMessageId === turn.ownerMessageId && t.kind !== "prepare",
+        );
+        if (speakingTurns.length === 0) {
+          await db
+            .delete(schema.mentionTurns)
+            .where(eq(schema.mentionTurns.id, turn.id));
+        } else {
+          await maybeAdvanceHandled(ctx, turn.ownerMessageId);
+        }
       }
       await advanceConversation(ctx, "message");
       return loadState(ctx);
