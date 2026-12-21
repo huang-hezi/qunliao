@@ -1,0 +1,813 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #050816;
+  --surface: rgba(18, 27, 55, 0.62);
+  --surface-2: rgba(35, 48, 86, 0.62);
+  --text: #f2f5ff;
+  --dim: #a7b4d4;
+  --border: rgba(151, 168, 255, 0.2);
+  --accent: #7c6cff;
+  --on-accent: #ffffff;
+  --radius: 22px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+body {
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  background:
+    radial-gradient(1.2px 1.2px at 8% 14%, rgba(255, 255, 255, 0.85), transparent 60%),
+    radial-gradient(1px 1px at 22% 68%, rgba(190, 210, 255, 0.7), transparent 60%),
+    radial-gradient(1.4px 1.4px at 37% 26%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 49% 82%, rgba(255, 220, 190, 0.65), transparent 60%),
+    radial-gradient(1.3px 1.3px at 63% 12%, rgba(255, 255, 255, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 74% 44%, rgba(180, 240, 255, 0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 86% 76%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 93% 30%, rgba(230, 200, 255, 0.75), transparent 60%),
+    radial-gradient(1px 1px at 15% 90%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 55% 52%, rgba(255, 255, 255, 0.45), transparent 60%),
+    radial-gradient(1px 1px at 5% 42%, rgba(255,255,255,0.7), transparent 60%),
+    radial-gradient(1.3px 1.3px at 29% 8%, rgba(200,220,255,0.8), transparent 60%),
+    radial-gradient(1px 1px at 44% 64%, rgba(255,255,255,0.6), transparent 60%),
+    radial-gradient(1.4px 1.4px at 58% 30%, rgba(255,230,200,0.7), transparent 60%),
+    radial-gradient(1px 1px at 69% 88%, rgba(190,240,255,0.65), transparent 60%),
+    radial-gradient(1.2px 1.2px at 81% 18%, rgba(255,255,255,0.75), transparent 60%),
+    radial-gradient(1px 1px at 90% 58%, rgba(230,200,255,0.7), transparent 60%),
+    radial-gradient(1.1px 1.1px at 34% 92%, rgba(255,255,255,0.55), transparent 60%),
+    radial-gradient(1px 1px at 12% 26%, rgba(180,220,255,0.6), transparent 60%),
+    radial-gradient(1.3px 1.3px at 96% 84%, rgba(255,255,255,0.6), transparent 60%),
+    radial-gradient(820px 480px at 12% -8%, rgba(109, 80, 255, 0.5), transparent 62%),
+    radial-gradient(720px 460px at 90% -4%, rgba(32, 170, 230, 0.34), transparent 60%),
+    radial-gradient(640px 420px at 46% 38%, rgba(190, 80, 220, 0.22), transparent 64%),
+    radial-gradient(900px 620px at 50% 115%, rgba(155, 72, 200, 0.34), transparent 64%),
+    radial-gradient(560px 380px at 78% 66%, rgba(255, 145, 72, 0.16), transparent 65%),
+    radial-gradient(520px 360px at 18% 82%, rgba(45, 212, 191, 0.14), transparent 65%),
+    linear-gradient(168deg, #0d1433 0%, #060a1e 52%, #03040d 100%);
+  color: var(--text);
+}
+
+/* Stars live in the body background (painted once), not a fixed
+   full-screen pseudo layer that the compositor must re-blend whenever
+   the chat area repaints — that layer flashed black on reply arrival. */
+.starfield { position: relative; }
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* ---- ui_dongxiao 动效 ---- */
+
+@keyframes stagger-in {
+  from { opacity: 0; transform: translateY(38px) scale(0.86); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.stagger-in {
+  animation: stagger-in 780ms var(--ease-spring) both;
+}
+
+@keyframes message-in {
+  from { opacity: 0; transform: translateY(22px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.message-in {
+  animation: message-in 480ms var(--ease-spring) both;
+}
+
+/* Scroll Reveal：消息进入聊天视口时淡入上移一次 */
+.reveal {
+  /* No opacity-0: message controls must stay operable on touch before reveal. */
+  transform: translateY(28px) scale(0.97);
+  transition: opacity 580ms var(--ease-out), transform 580ms var(--ease-spring);
+}
+.reveal.is-visible {
+  transform: translateY(0);
+}
+
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.9); }
+  62% { opacity: 1; transform: translateY(-4px) scale(1.02); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.modal-in {
+  animation: modal-in 520ms var(--ease-spring) both;
+}
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-20px) scale(0.9); }
+  62% { opacity: 1; transform: translateY(3px) scale(1.025); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.dropdown-in {
+  animation: dropdown-in 460ms var(--ease-spring) both;
+  transform-origin: top right;
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fade-in {
+  animation: fade-in 200ms ease-out both;
+}
+
+/* 停止按钮：对话开始后在发送旁 Spring 弹性弹出，结束缩回 */
+@keyframes stop-pop {
+  0% { opacity: 0; transform: translateX(18px) scale(0.55); }
+  55% { opacity: 1; transform: translateX(-3px) scale(1.09); }
+  78% { transform: translateX(1px) scale(0.97); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+.stop-pop {
+  animation: stop-pop 480ms var(--ease-spring) both;
+  transform-origin: right center;
+}
+@keyframes stop-shrink {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: translateX(14px) scale(0.55); }
+}
+.stop-shrink {
+  animation: stop-shrink 300ms var(--ease-out) both;
+  transform-origin: right center;
+}
+
+/* @ 成员卡：从输入框上方弹性滑出 */
+@keyframes mention-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.92); }
+  62% { opacity: 1; transform: translateY(-3px) scale(1.02); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.mention-in {
+  animation: mention-in 420ms var(--ease-spring) both;
+  transform-origin: bottom left;
+}
+
+/* Spotlight：桌面端跟随鼠标的柔和光晕，触屏保留静态柔光 */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      640px circle at var(--mx, 50%) var(--my, 40%),
+      rgba(175, 160, 255, 0.44),
+      rgba(90, 200, 255, 0.25) 42%,
+      rgba(255, 170, 220, 0.12) 58%,
+      transparent 72%
+    );
+  opacity: 0.32;
+  transition: opacity 240ms ease-out;
+  pointer-events: none;
+  z-index: 0;
+}
+.spotlight > *:not([class*="absolute"]) {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .spotlight::before {
+    opacity: 0;
+  }
+  .spotlight:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Seat lift + magnetic pull: transform driven by --mag-x/--mag-y from JS.
+   --flip-x carries the three-zone auto-sort FLIP slide (status change
+   glides the seat to the end of its new zone, others make way). */
+.seat-card {
+  transform: translate(
+      calc(var(--mag-x, 0px) + var(--shift-x, 0px) + var(--drag-x, 0px) + var(--flip-x, 0px)),
+      calc(var(--mag-y, 0px) + var(--lift-y, 0px) + var(--drag-y, 0px))
+    )
+    scale(var(--seat-scale, 1));
+  transition:
+    transform 340ms var(--ease-spring),
+    border-color 200ms ease-out,
+    background-color 200ms ease-out,
+    box-shadow 260ms ease-out;
+}
+/* FLIP invert step: jump back to the old slot with no transition,
+   then .is-flipping releases --flip-x to 0 with the same spring
+   feel as the drag landing. */
+.seat-card.flip-invert {
+  transition: none;
+}
+.seat-card.is-flipping {
+  transition:
+    transform 540ms var(--ease-spring),
+    border-color 200ms ease-out,
+    background-color 200ms ease-out,
+    box-shadow 260ms ease-out;
+  z-index: 3;
+}
+/* 插队上浮与手机端一致（轻上浮+描边流光+角标），不拉高、不贴顶，
+   头像基线只比齐平位置轻抬一点，电脑/手机同一套 */
+.seat-card.is-priority {
+  --lift-y: -6px;
+  --seat-scale: 1.03;
+  z-index: 3;
+}
+/* Hover lift is intentionally NOT gated behind (hover:hover)/(pointer:fine):
+   some desktop clients report those as false, which silently killed the lift.
+   Touch taps get the same state briefly plus the :active press feedback. */
+.seat-card.is-hover,
+.seat-card:hover,
+.seat-card:focus-within {
+  --lift-y: -12px;
+  --seat-scale: 1.055;
+  z-index: 3;
+  box-shadow: 0 26px 50px rgba(2, 4, 18, 0.6), 0 0 34px var(--seat-glow, rgba(124, 108, 255, 0.4)), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.seat-card.is-priority.is-hover,
+.seat-card.is-priority:hover,
+.seat-card.is-priority:focus-within {
+  --lift-y: -6px;
+  --seat-scale: 1.03;
+}
+@media (hover: hover) and (pointer: fine) {
+  .seat-card:hover {
+    --lift-y: -12px;
+    --seat-scale: 1.055;
+    z-index: 3;
+    box-shadow: 0 26px 50px rgba(2, 4, 18, 0.6), 0 0 34px var(--seat-glow, rgba(124, 108, 255, 0.4)), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+  .seat-card.is-priority:hover {
+    --lift-y: -6px;
+    --seat-scale: 1.03;
+  }
+}
+.add-seat-card:hover,
+.add-seat-card:focus-visible {
+  border-color: rgba(190, 200, 255, 0.75) !important;
+  box-shadow: 0 26px 50px rgba(2, 4, 18, 0.6), 0 0 36px rgba(124, 108, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+.seat-card:active {
+  --seat-scale: 0.98;
+}
+
+/* Border Beam：已加入且在线的席位，颜色随成员渐变 */
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes beam-spin {
+  to { --beam-angle: 360deg; }
+}
+.beam-card {
+  position: relative;
+}
+.beam-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 235deg,
+    var(--beam-a, rgba(124, 108, 255, 0.95)) 305deg,
+    var(--beam-b, rgba(255, 255, 255, 1)) 340deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: beam-spin 1.8s linear infinite;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Avatar gradient ring glow */
+.avatar-ring {
+  box-shadow:
+    0 0 0 2px rgba(8, 12, 30, 0.9),
+    0 0 18px var(--ring-glow, rgba(124, 108, 255, 0.55)),
+    0 10px 24px rgba(2, 4, 18, 0.5);
+}
+
+@keyframes dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 230, 160, 0.5); }
+  50% { box-shadow: 0 0 0 5px rgba(52, 230, 160, 0); }
+}
+.dot-online {
+  animation: dot-pulse 2.4s ease-in-out infinite;
+}
+
+/* Typewriter caret for real member replies while they stream in */
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.typewriter-caret {
+  display: inline-block;
+  width: 3px;
+  border-radius: 2px;
+  box-shadow: 0 0 8px currentColor;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: currentColor;
+  animation: caret-blink 0.8s steps(1) infinite;
+}
+
+@keyframes count-pop {
+  0% { transform: translateY(8px) scale(0.85); opacity: 0.4; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.count-pop {
+  animation: count-pop 520ms var(--ease-spring) both;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 160, 220, 0.35) transparent;
+}
+.chat-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: rgba(140, 160, 220, 0.3);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in,
+  .message-in,
+  .modal-in,
+  .dropdown-in,
+  .mention-in,
+  .fade-in,
+  .stop-pop,
+  .stop-shrink,
+  .dot-online,
+  .count-pop,
+  .typewriter-caret {
+    animation: none;
+  }
+  .beam-card::after {
+    animation: none;
+    background: var(--beam-a, rgba(124, 108, 255, 0.6));
+  }
+  .spotlight::before {
+    transition: none;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .seat-card {
+    transition: none;
+  }
+  .beam-ring, .shimmer-card::after, .spark-line { animation: none; }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes star-twinkle { from { opacity: 0.72; } to { opacity: 1; } }
+
+/* Nebula glass panel (chat area, like the design's star-cloud backdrop) */
+.nebula-panel {
+  background:
+    radial-gradient(560px 300px at 22% 18%, rgba(124, 108, 255, 0.3), transparent 62%),
+    radial-gradient(520px 320px at 82% 30%, rgba(56, 160, 230, 0.22), transparent 62%),
+    radial-gradient(640px 380px at 55% 92%, rgba(200, 90, 220, 0.24), transparent 64%),
+    radial-gradient(380px 240px at 68% 62%, rgba(255, 160, 80, 0.13), transparent 65%),
+    linear-gradient(158deg, rgba(30, 42, 82, 0.88), rgba(11, 17, 42, 0.92));
+  border: 1px solid rgba(151, 168, 255, 0.24);
+  box-shadow: 0 22px 50px rgba(1,3,14,0.5), inset 0 1px 0 rgba(255,255,255,0.1), inset 0 0 60px rgba(90,80,220,0.12);
+}
+.seat-panel {
+  background:
+    radial-gradient(620px 300px at 18% 0%, rgba(124,108,255,0.26), transparent 62%),
+    radial-gradient(560px 300px at 85% 10%, rgba(56,170,230,0.18), transparent 62%),
+    radial-gradient(700px 340px at 50% 115%, rgba(190,80,220,0.18), transparent 64%),
+    linear-gradient(158deg, rgba(32,44,84,0.86), rgba(12,18,44,0.9));
+  border: 1px solid rgba(151,168,255,0.24);
+  box-shadow: 0 22px 50px rgba(1,3,14,0.48), inset 0 1px 0 rgba(255,255,255,0.1), inset 0 0 54px rgba(90,80,220,0.1);
+}
+
+/* Border Beam on the avatar ring: gradient light continuously travels around */
+.beam-ring {
+  background: conic-gradient(from var(--beam-angle), var(--beam-a) 0deg, #ffffff 38deg, var(--beam-b) 82deg, rgba(255,255,255,0.22) 150deg, var(--beam-a) 225deg, rgba(255,255,255,0.9) 300deg, var(--beam-a) 360deg) !important;
+  animation: beam-spin 1.7s linear infinite;
+  box-shadow:
+    0 0 0 2px rgba(8, 12, 30, 0.9),
+    0 0 26px var(--ring-glow, rgba(124, 108, 255, 0.65)),
+    0 0 52px var(--ring-glow, rgba(124, 108, 255, 0.4)),
+    0 12px 28px rgba(2, 4, 18, 0.55);
+}
+@keyframes glow-breathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.38); }
+}
+
+
+/* Open seat: 背景是以头像为中心的径向光晕，边缘完全淡出，
+   没有四角形硬边；插队高亮/悬停时光晕变亮并浮现卡片边框。 */
+.seat-open {
+  background: radial-gradient(
+    ellipse 46% 34% at 50% 28px,
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 32%, transparent),
+    transparent 72%
+  );
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.seat-open.is-active {
+  background: radial-gradient(
+    ellipse 52% 42% at 50% 28px,
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 72%, transparent),
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 22%, transparent) 55%,
+    transparent 78%
+  );
+  border: 1px solid rgba(185,175,255,0.6);
+  box-shadow: 0 18px 38px rgba(1,3,14,0.45), 0 0 34px var(--seat-glow, rgba(124,108,255,0.45));
+}
+.seat-open.is-hover,
+.seat-open:hover,
+.seat-open:focus-within {
+  background: radial-gradient(
+    ellipse 52% 42% at 50% 28px,
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 62%, transparent),
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 18%, transparent) 55%,
+    transparent 78%
+  );
+  border-color: rgba(185,175,255,0.52);
+  box-shadow: 0 18px 38px rgba(1,3,14,0.45), 0 0 32px var(--seat-glow, rgba(124,108,255,0.42));
+}
+@media (hover: hover) and (pointer: fine) {
+  .seat-open:hover {
+    background: radial-gradient(
+      ellipse 52% 42% at 50% 28px,
+      color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 62%, transparent),
+      color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.5)) 18%, transparent) 55%,
+      transparent 78%
+    );
+    border-color: rgba(185,175,255,0.52);
+    box-shadow: 0 18px 38px rgba(1,3,14,0.45), 0 0 32px var(--seat-glow, rgba(124,108,255,0.42));
+  }
+}
+
+/* Shimmer sweep for the stats card entrance */
+@keyframes shimmer-sweep { from { transform: translateX(-130%) skewX(-18deg); } to { transform: translateX(240%) skewX(-18deg); } }
+.shimmer-card { position: relative; overflow: hidden; }
+.shimmer-card::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+  animation: shimmer-sweep 1.6s var(--ease-out) 0.25s both; pointer-events: none;
+}
+@keyframes spark-draw { from { stroke-dashoffset: 140; } to { stroke-dashoffset: 0; } }
+.spark-line { stroke-dasharray: 140; animation: spark-draw 1.4s var(--ease-out) both; }
+
+/* Seats stay open (only the avatar halo) until hovered / selected;
+   spotlight is a soft radial glow too, never a rectangular wash. */
+.seat-open.spotlight::before {
+  opacity: 0;
+  background: radial-gradient(
+    120px circle at var(--mx, 50%) var(--my, 30%),
+    rgba(190, 175, 255, 0.32),
+    rgba(90, 200, 255, 0.14) 45%,
+    transparent 72%
+  );
+}
+.seat-open.is-active.spotlight::before,
+.seat-open.is-hover.spotlight::before,
+.seat-open:hover.spotlight::before { opacity: 0.8; }
+@media (hover: hover) and (pointer: fine) {
+  .seat-open.spotlight:hover::before { opacity: 0.8; }
+}
+
+/* Panel Spotlight: mouse-follow brightening on member + chat panels */
+.seat-panel.spotlight::before,
+.nebula-panel.spotlight::before {
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 40%), rgba(190,175,255,0.5), rgba(90,200,255,0.28) 42%, rgba(255,170,220,0.14) 58%, transparent 74%);
+}
+
+/* 长按新增席位：删除按钮以 Spring 弹性从席位上方冒出，席位轻晃一下 */
+@keyframes delete-pop {
+  0% { opacity: 0; transform: translate(var(--pop-x, -50%), 34px) scale(0.7); }
+  55% { opacity: 1; transform: translate(var(--pop-x, -50%), -5px) scale(1.05); }
+  78% { transform: translate(var(--pop-x, -50%), 2px) scale(0.98); }
+  100% { opacity: 1; transform: translate(var(--pop-x, -50%), 0) scale(1); }
+}
+.delete-pop {
+  animation: delete-pop 460ms var(--ease-spring) both;
+  transform-origin: 50% 100%;
+  /* 手机/电脑同一跳出位置：随上方区域展开上滑到席位上方，不遮头像 */
+  bottom: calc(100% + 6px);
+  max-width: min(200px, calc(100vw - 24px));
+}
+/* 浮层统一高度（以图1系统身份提示为准补齐）：滚犊子/系统提示/确认/改名
+   跳出时高度一致、位置一致，内容在区内居中 */
+.delete-pop-inner {
+  height: 90px;
+}
+/* 第一个席位（群主）在左边缘：浮层右移防裁切，箭头仍指回席位（两端一致） */
+.delete-pop-edge-start {
+  --pop-x: -18%;
+}
+.delete-pop-edge-start .delete-pop-arrow {
+  left: 31px;
+}
+@keyframes seat-wiggle {
+  0%, 100% { rotate: 0deg; }
+  20% { rotate: -1.6deg; }
+  45% { rotate: 1.4deg; }
+  70% { rotate: -0.8deg; }
+  88% { rotate: 0.5deg; }
+}
+.seat-wiggle {
+  animation: seat-wiggle 480ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .delete-pop, .seat-wiggle { animation: none; }
+  .delete-pop { transform: translate(var(--pop-x, -50%), 0); }
+}
+
+/* 长按拖动换位（方案二）：浮起放大带阴影，拖动跟手，落下弹性，
+   原位置/目标位置虚线占位，其他席位靠 --shift-x Spring 让位 */
+.seat-card.is-drag-lift {
+  --lift-y: -14px;
+  --seat-scale: 1.08;
+  z-index: 50;
+  cursor: grabbing;
+  background: radial-gradient(
+    ellipse 56% 46% at 50% 28px,
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.55)) 80%, transparent),
+    color-mix(in srgb, var(--seat-glow, rgba(124, 108, 255, 0.55)) 26%, transparent) 58%,
+    transparent 80%
+  );
+  border-color: rgba(200,190,255,0.8);
+  box-shadow: 0 34px 64px rgba(1,3,14,0.68), 0 0 52px var(--seat-glow, rgba(124,108,255,0.55)), inset 0 1px 0 rgba(255,255,255,0.24);
+}
+.seat-card.is-dragging {
+  /* 跟手移动不带 transform 过渡，避免拖动滞后；阴影/边框仍平滑 */
+  transition:
+    border-color 200ms ease-out,
+    background-color 200ms ease-out,
+    box-shadow 260ms ease-out;
+}
+.seat-card.is-landing {
+  transition:
+    transform 320ms var(--ease-spring),
+    border-color 200ms ease-out,
+    background-color 200ms ease-out,
+    box-shadow 260ms ease-out;
+}
+.seat-placeholder {
+  position: absolute;
+  z-index: 0;
+  border: 1.5px dashed rgba(165, 180, 255, 0.65);
+  background: rgba(124, 108, 255, 0.1);
+  box-shadow: inset 0 0 24px rgba(124, 108, 255, 0.14);
+  border-radius: 22px;
+  pointer-events: none;
+  transition:
+    left 300ms var(--ease-spring),
+    top 300ms var(--ease-spring),
+    width 300ms var(--ease-spring),
+    height 300ms var(--ease-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-placeholder { transition: none; }
+}
+
+/* ---- 席位上方区域（手机/电脑同一套）----
+   正常状态紧凑，只留 10px 让轻上浮/流光不被裁，不空出大块高度。
+   只有电脑右键删除、手机长按原地松手时，区域才上滑展开到统一
+   高度 110px（浮层 90px + 与席位间隔 6px + 顶部呼吸 14px，
+   席位整体下移让位、头像不被遮），滚犊子与系统身份提示
+   同高同位、都在自己席位正上方；关闭后收回。 */
+.seat-list {
+  padding-top: 10px;
+  transition: padding-top 340ms cubic-bezier(0.22, 1.2, 0.36, 1);
+  /* 边缘渐隐提示左右还有席位（手机电脑同一套）；
+     删除浮层打开时取消渐隐，浮层完整露出不被淡掉。 */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+.seat-list.has-delete-pop {
+  /* 浮层 90px + 与席位间隔 6px + 顶部呼吸 14px：席位整体
+     下移让位，头像完整露出不被删除框遮挡（手机电脑同标准）。 */
+  padding-top: 110px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-list { transition: none; }
+}
+
+/* ---- 手机端席位轻上浮（<640px）----
+   选中/插队/长按只用轻上浮+描边流光区分，不把单个席位拉高贴顶。 */
+@media (max-width: 639px) {
+  .seat-card.is-hover,
+  .seat-card:hover,
+  .seat-card:focus-within {
+    --lift-y: -2px;
+    --seat-scale: 1.01;
+  }
+  .seat-card.is-priority,
+  .seat-card.is-priority.is-hover,
+  .seat-card.is-priority:hover,
+  .seat-card.is-priority:focus-within {
+    --lift-y: -6px;
+    --seat-scale: 1.03;
+  }
+  .seat-card.is-drag-lift {
+    --lift-y: -8px;
+    --seat-scale: 1.04;
+  }
+}
+
+/* 输入框聚焦光圈与外框圆角严丝合缝：光圈只画在外层胶囊/圆角
+   矩形上（focus-within），内层 textarea 不画自己的方形描边。 */
+.composer-shell:focus-within {
+  box-shadow:
+    0 0 0 2px rgba(124, 108, 255, 0.55),
+    0 16px 40px rgba(1, 3, 14, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.composer-textarea,
+.composer-textarea:focus,
+.composer-textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-textarea { transition: none; }
+}
+
+/* ---- 电脑端席位横滑（≥640px）----
+   席位固定宽、超出左右滑动：滚轮横滑（App.tsx 原生监听）+
+   拖空白处滑动 + 边缘渐隐提示，底部拖动条藏掉保持干净
+   （与手机端一致）。横滑容器会裁切纵向溢出，所以上下各借
+   面板内边距扩出呼吸区（负 margin 抵消，席位位置与面板
+   高度不变），悬停/拖动上浮与光晕不被裁；滚犊子浮层展开
+   高度同理补齐（110+12），位置与手机端同一标准。 */
+@media (min-width: 640px) {
+  .seat-list {
+    padding-top: 22px;
+    margin-top: -12px;
+    padding-bottom: 14px;
+    margin-bottom: -10px;
+    scrollbar-width: none;
+  }
+  .seat-list.has-delete-pop {
+    padding-top: 122px;
+  }
+  .seat-list::-webkit-scrollbar {
+    display: none;
+  }
+  /* 空白处是抓手（拖整排），按钮是手指（点头像/拖席位） */
+  .seat-panel {
+    cursor: grab;
+  }
+  .seat-panel button {
+    cursor: pointer;
+  }
+  .seat-panel input {
+    cursor: text;
+  }
+  .seat-panel.is-panning,
+  .seat-panel.is-panning * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+}
+
+/* 电脑端弹性落位加强：松手先落到槽位（上浮/放大收回），
+   接着轻微下压再弹回，有重量感；translate/scale 独立属性
+   与 transform 里的 --drag-x 叠加，不打架。手机端不动。 */
+@keyframes seat-land-bounce {
+  0% { translate: 0 0; scale: 1; }
+  38% { translate: 0 5px; scale: 0.96 0.93; }
+  68% { translate: 0 -3px; scale: 1.02 1.015; }
+  100% { translate: 0 0; scale: 1; }
+}
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .seat-card.is-landing {
+    --lift-y: 0px;
+    --seat-scale: 1;
+    transform-origin: 50% 100%;
+    transition:
+      transform 420ms var(--ease-spring),
+      border-color 200ms ease-out,
+      background-color 200ms ease-out,
+      box-shadow 260ms ease-out;
+    animation: seat-land-bounce 400ms var(--ease-spring) 160ms both;
+  }
+}
+
+/* ---- 电脑端插队绕圈光（≥640px，手机端完全不动）----
+   手机端 .beam-card::after 靠 @property 注册的 --beam-angle
+   动画绕圈；电脑端引擎不插值该自定义属性，光弧静止在
+   0deg（两框亮边位置一致）。电脑端改用 transform 旋转的
+   同色光弧层：外层用与手机端相同的 mask 只留 2px 边框环，
+   内层是超大 conic 光弧盘居中旋转，颜色/弧段/周期
+   （1.8s）与手机端一致；--beam-delay 按席位错开相位，
+   多人插队各自独立、不同步。取消插队 beam-card 类移除，
+   光圈随之消失，角标与高亮保留。 */
+.beam-orbit {
+  display: none;
+}
+@keyframes beam-orbit-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@media (min-width: 640px) {
+  /* 电脑端关掉静止的 ::after 光弧，避免与旋转层叠双圈 */
+  .beam-card::after {
+    display: none;
+  }
+  .seat-card.beam-card > .beam-orbit {
+    display: block;
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 2px;
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .beam-orbit-inner {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 230%;
+    aspect-ratio: 1;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      transparent 235deg,
+      var(--beam-a, rgba(124, 108, 255, 0.95)) 305deg,
+      var(--beam-b, rgba(255, 255, 255, 1)) 340deg,
+      transparent 360deg
+    );
+    animation: beam-orbit-spin 1.8s linear infinite;
+    animation-delay: var(--beam-delay, 0s);
+  }
+}
+/* 电脑端实测光弧固定不动：Windows 客户端报告
+   prefers-reduced-motion: reduce，上面那条 animation:none
+   把绕圈光冻在原地（手机端无此设置所以会跑）。群主明确
+   要求电脑端光弧沿框边绕圈跑，故只对这一处光弧豁免
+   reduced-motion 冻结，其余动效的降级规则全部保留；
+   App.tsx 另用 WAAPI 驱动同一旋转做双保险。 */
+@media (min-width: 640px) and (prefers-reduced-motion: reduce) {
+  .seat-card.beam-card > .beam-orbit > .beam-orbit-inner {
+    animation: beam-orbit-spin 1.8s linear infinite !important;
+    animation-delay: var(--beam-delay, 0s) !important;
+  }
+}

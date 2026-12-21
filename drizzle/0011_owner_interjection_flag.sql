@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN is_interjection INTEGER NOT NULL DEFAULT 0;

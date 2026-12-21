@@ -1,0 +1,97 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797711048517,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797711048517,
+      "tag": "0002_group_chat_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797713830356,
+      "tag": "0003_discussion_methods_tones_avatars_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797715662494,
+      "tag": "0004_restore_identities_and_real_connection_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797716114995,
+      "tag": "0005_huangdou_auto_reply_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797721048029,
+      "tag": "0006_group_title_and_delete_button_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797727021618,
+      "tag": "0007_mention_turns_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797727770397,
+      "tag": "0008_deepseek_api_reply_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797729396717,
+      "tag": "0009_discussion_configs_and_priority_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797739245737,
+      "tag": "0010_add_ark_model_seats",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797742551881,
+      "tag": "0011_owner_interjection_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797746069245,
+      "tag": "0012_zone_seat_order_by_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797853329719,
+      "tag": "0013_map_query_and_message_attachments",
+      "breakpoints": true
+    }
+  ]
+}

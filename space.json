@@ -1,0 +1,8 @@
+{
+  "description": "一个 AI 群聊界面，用户担任群主，预留黄豆、AGY、Codex 和 DeepSeek 的头像、名称与接入状态位置，后续逐个接入模型。",
+  "entry": "client/dist/index.html",
+  "name": "AI群聊",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "aiqun-liao"
+}
