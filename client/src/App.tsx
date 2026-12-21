@@ -536,8 +536,11 @@ function CountUp({ value }: { value: number }) {
     }
     // A single new reply (+1) must not run a 60fps rAF loop that repaints
     // the header on every frame while the message lands; only the initial
-    // count-up from 0 animates.
-    if (Math.abs(value - from) <= 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // count-up from 0 animates. 大幅变化（含清空倒数）两端都逐帧走：
+    // Windows 客户端报告 prefers-reduced-motion: reduce 时也不跳过，
+    // 否则电脑端清空会直接归零、和手机端倒数不一致（与插队光圈、
+    // 打字机同一豁免口径，只豁免这一处数字动画）。
+    if (Math.abs(value - from) <= 2) {
       fromRef.current = value;
       setShown(value);
       return;
@@ -1703,10 +1706,8 @@ export function App() {
       setDraftError("地图查询要配一句问题再发送");
       return;
     }
-    if (conversationActive && (mapEnabled || pendingAttachments.length > 0)) {
-      setDraftError("对话进行中，地图和附件等本轮结束后再发；可先点 × 取消标签再发插话");
-      return;
-    }
+    // 对话进行中也能插入地图/图片/文件：随插话发送真执行，资料
+    // 追加进本轮喂给还没发言的成员，不新增轮次。
     send.mutate({ text, mapEnabled, attachments: pendingAttachments });
   };
   const submit = (event: FormEvent) => {
@@ -2591,7 +2592,7 @@ export function App() {
         aria-label="成员席位"
         onPointerMove={spotlightMove}
         onPointerDown={seatPanPointerDown}
-        className="seat-panel spotlight mt-3 shrink-0 rounded-[26px] px-3 py-2 sm:px-4 sm:py-2.5 lg:mt-3.5 lg:px-5"
+        className="seat-panel spotlight mt-3 shrink-0 rounded-[26px] py-2 pl-1.5 pr-3 sm:py-2.5 sm:pl-5 sm:pr-4 lg:mt-3.5 lg:pl-5 lg:pr-5"
       >
         <ul
           ref={seatListCallbackRef}
@@ -2604,7 +2605,7 @@ export function App() {
               setDeleteStage("menu");
             }
           }}
-          className={`no-scrollbar seat-list relative flex gap-1 overflow-x-auto px-0.5 pb-0.5 sm:gap-2 sm:overflow-x-auto sm:px-1.5 sm:pb-1 lg:gap-3 ${deleteTargetId ? "has-delete-pop" : ""}`}
+          className={`no-scrollbar seat-list relative flex gap-1 overflow-x-auto pb-0.5 pl-0 pr-0.5 sm:gap-2 sm:overflow-x-auto sm:pb-1 sm:pl-0 sm:pr-1.5 lg:gap-3 ${deleteTargetId ? "has-delete-pop" : ""}`}
         >
           {dragUi?.placeholder && (
             <li
@@ -2618,9 +2619,13 @@ export function App() {
               }}
             />
           )}
-          {/* 两端留白：横滑到头时首个席位与增加席位都完整露出，
-              不被边缘渐隐遮住（增加席位大小不变） */}
-          <li aria-hidden className="w-[14px] shrink-0" />
+          {/* 最左位置手机电脑各定各的，不同步：手机首席位卡左缘
+              距面板左缘 6px、头像左缘约 33px（群主已确认可以，
+              不动）；电脑端整排右移约 12px，卡左缘距面板左缘
+              20px、头像左缘约 45px（面板 sm/lg 左内边距 20px）。
+              theme.css 边缘渐隐 4px 随席位行一起右移，首席位
+              整卡在渐隐区之外，卡/头像/名字/胶囊完整清晰不被
+              淡掉；末尾 20px 占位不变，增加席位横滑到头完整露出。 */}
           {displayMembers.map((member, index) => {
             const g = gradientOf(member);
             const isOnline = member.status === "online";
@@ -3206,7 +3211,9 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
                     boxShadow: "0 6px 18px rgba(52,230,160,0.18)",
                   }}
                 >
-                  地图查询已开启 · 本轮有效
+                  {conversationActive
+                    ? "地图查询已开启 · 插入本轮"
+                    : "地图查询已开启 · 本轮有效"}
                   <button
                     type="button"
                     aria-label="取消地图查询"
@@ -3238,7 +3245,7 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
                   <span className="min-w-0">
                     <span className="block max-w-[10rem] truncate">{attachment.name}</span>
                     <span className="block text-[11px] font-normal text-[var(--dim)]">
-                      {formatBytes(attachment.size)} · 本轮有效
+                      {formatBytes(attachment.size)} · {conversationActive ? "插入本轮" : "本轮有效"}
                     </span>
                   </span>
                   <button
@@ -3263,12 +3270,14 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
               {draftError}
             </p>
           )}
-          {conversationActive && draft.trim() && (
+          {conversationActive && (draft.trim() || mapEnabled || pendingAttachments.length > 0) && (
             <p
               role="status"
               className="fade-in pb-1.5 pl-2 text-xs leading-relaxed text-[#fdba74]"
             >
-              对话进行中，发送是插话：只作补充背景，不新增轮次
+              {mapEnabled || pendingAttachments.length > 0
+                ? "对话进行中插入：不新增轮次，当前发言人不打断，还没发言的成员会带上这份资料"
+                : "对话进行中，发送是插话：只作补充背景，不新增轮次"}
             </p>
           )}
           {mentionPreview && (
@@ -3469,8 +3478,7 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
                 type="button"
                 role="menuitemcheckbox"
                 aria-checked={mapEnabled}
-                disabled={conversationActive}
-                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5 disabled:opacity-45"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 style={
                   mapEnabled
                     ? {
@@ -3496,8 +3504,7 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
               <button
                 type="button"
                 role="menuitem"
-                disabled={conversationActive}
-                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5 disabled:opacity-45"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 onClick={() => {
                   setPlusOpen(false);
                   imageInputRef.current?.click();
@@ -3513,8 +3520,7 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
               <button
                 type="button"
                 role="menuitem"
-                disabled={conversationActive}
-                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5 disabled:opacity-45"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 onClick={() => {
                   setPlusOpen(false);
                   fileInputRef.current?.click();
@@ -3528,41 +3534,56 @@ className="fade-in min-w-0 text-xs text-[var(--dim)] max-sm:truncate"
               </button>
               {conversationActive && (
                 <p className="px-3 pb-1 pt-0.5 text-[11px] leading-relaxed text-[var(--dim)]">
-                  对话进行中，地图和附件等本轮结束后再用
+                  对话进行中插入：不打断当前发言人，还没发言的成员会带上
                 </p>
               )}
               <div className="mx-2 my-1.5 border-t border-white/10" aria-hidden />
               <button
                 type="button"
                 role="menuitem"
-                className="w-full rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 onClick={() => {
                   setPlusOpen(false);
                   openAddSeat();
                 }}
               >
-                ＋ 增加席位
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+                  <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                </svg>
+                增加席位
               </button>
               <button
                 type="button"
                 role="menuitem"
-                className="w-full rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 onClick={() => {
                   setPlusOpen(false);
                   setPanel("records");
                 }}
               >
-                查看消息记录
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                </svg>
+                消息记录
               </button>
               <button
                 type="button"
                 role="menuitem"
-                className="w-full rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
+                className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-white/5"
                 onClick={() => {
                   setPlusOpen(false);
                   setPanel("settings");
                 }}
               >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0">
+                  <path
+                    d="M10.3 4.6a2 2 0 0 1 3.4 0l.4.7a7.4 7.4 0 0 0 1.9 1.1l.8-.2a2 2 0 0 1 2.4 2.4l-.2.8a7.4 7.4 0 0 0 0 2.2l.2.8a2 2 0 0 1-2.4 2.4l-.8-.2a7.4 7.4 0 0 0-1.9 1.1l-.4.7a2 2 0 0 1-3.4 0l-.4-.7a7.4 7.4 0 0 0-1.9-1.1l-.8.2a2 2 0 0 1-2.4-2.4l.2-.8a7.4 7.4 0 0 0 0-2.2l-.2-.8a2 2 0 0 1 2.4-2.4l.8.2a7.4 7.4 0 0 0 1.9-1.1l.4-.7Z"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.9" />
+                </svg>
                 群聊设置
               </button>
             </div>

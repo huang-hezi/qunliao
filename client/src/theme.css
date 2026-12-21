@@ -630,8 +630,12 @@ body {
   transition: padding-top 340ms cubic-bezier(0.22, 1.2, 0.36, 1);
   /* 边缘渐隐提示左右还有席位（手机电脑同一套）；
      删除浮层打开时取消渐隐，浮层完整露出不被淡掉。 */
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  /* 渐隐收窄到 4px，与首席位位置同步（卡左缘距面板左缘
+     手机 6px / 电脑 20px，渐隐只落在面板内边距里）：首席位
+     整卡在渐隐区之外，卡/头像/名字/胶囊绝不被淡掉；
+     末尾 20px 占位不变，增加席位横滑到头仍完整露出。 */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4px, #000 calc(100% - 4px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 4px, #000 calc(100% - 4px), transparent);
 }
 .seat-list.has-delete-pop {
   /* 浮层 90px + 与席位间隔 6px + 顶部呼吸 14px：席位整体
