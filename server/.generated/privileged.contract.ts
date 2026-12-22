@@ -2,16 +2,31 @@
 import { definePrivilegedContracts, z } from "@hatch/space-sdk";
 
 export const privileged = definePrivilegedContracts({
-extractFileText: {
-request: z.object({
-name: z.string().min(1).max(240),
-dataBase64: z.string().min(1).max(28_000_000),
-}),
-response: z.object({
-ok: z.boolean(),
-text: z.string(),
-error: z.string(),
-}),
-timeoutMs: 60_000,
-},
+  extractFileText: {
+    request: z.object({
+      name: z.string().min(1).max(240),
+      dataBase64: z.string().min(1).max(28_000_000),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      text: z.string(),
+      error: z.string(),
+    }),
+    timeoutMs: 60_000,
+  },
+  // 头像显示版（性能第一档）：原图居中裁方、缩到 256px、WebP 压缩，
+  // 页面只加载显示版，原图保留可回退。
+  makeAvatarDisplay: {
+    request: z.object({
+      dataBase64: z.string().min(1).max(8_000_000),
+      mimeType: z.string().min(1).max(80),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      dataBase64: z.string(),
+      mimeType: z.string(),
+      error: z.string(),
+    }),
+    timeoutMs: 60_000,
+  },
 });

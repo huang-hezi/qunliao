@@ -92,6 +92,55 @@
       "when": 1797853329719,
       "tag": "0013_map_query_and_message_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797871203600,
+      "tag": "0014_avatar_display_blob_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797886288772,
+      "tag": "0015_records_version_for_top_records_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797888415078,
+      "tag": "0016_attachment_thumb_and_size",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797894743402,
+      "tag": "0017_attachment_author_snapshot_for_clear_conversation",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797898680433,
+      "tag": "0018_add_group_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797900727108,
+      "tag": "0019_multi_group_chat_isolation",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797903496063,
+      "tag": "0020_attachment_original_image",
+      "breakpoints": true
     }
   ]
 }

@@ -815,3 +815,306 @@ body {
     animation-delay: var(--beam-delay, 0s) !important;
   }
 }
+
+/* ---- 顶部总设置（新版）效果 ----
+   卡片悬停边框亮起、模式行悬停滑动、输入聚焦光圈、按钮按压、
+   讨论模式展开/收起（grid 行高动画）+ 箭头旋转。
+   Windows 客户端报告 prefers-reduced-motion: reduce 会把上面
+   全局规则的 transition 冻成 0.01ms，群主明确要求这些效果
+   直接加上并能看见，故只对总设置面板内这几处豁免冻结，
+   其余动效降级规则全部保留（与插队绕圈光同一处理）。 */
+.settings-slide {
+  transition:
+    transform 220ms var(--ease-out),
+    background-color 200ms ease-out,
+    border-color 200ms ease-out,
+    box-shadow 220ms ease-out,
+    filter 200ms ease-out;
+}
+.settings-expand {
+  transition:
+    grid-template-rows 340ms var(--ease-out),
+    opacity 260ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .general-settings .settings-slide,
+  .discussion-method-editor .settings-slide,
+  .members-panel .settings-slide {
+    transition:
+      transform 220ms var(--ease-out),
+      background-color 200ms ease-out,
+      border-color 200ms ease-out,
+      box-shadow 220ms ease-out,
+      filter 200ms ease-out !important;
+  }
+  .general-settings .settings-expand,
+  .members-panel .settings-expand {
+    transition:
+      grid-template-rows 340ms var(--ease-out),
+      opacity 260ms ease-out !important;
+  }
+}
+
+/* ---- 去闪框按钮（群主明确不要亮框）----
+   只用于四处透明底按钮：席位名字、角色+语气整排、总设置
+   讨论模式标题行、成员面板插队队列标题。鼠标悬停/手机点击
+   时浏览器默认的底色框、focus 描边、tap 高亮、active 态
+   一律清掉，点击功能不变；其他按钮的悬停效果不动。
+   群主定版：除非他要求，不轻易使用亮框/高亮框。 */
+.no-flash-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.no-flash-btn:hover,
+.no-flash-btn:active,
+.no-flash-btn:focus,
+.no-flash-btn:focus-visible {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transform: none !important;
+  filter: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- 记录日期页去闪框（群主定版：除非要求尽量不用亮框）----
+   双滚轮项是透明底按钮：点击/滚动时 hover、active、focus
+   的底色、描边、阴影与手机 tap 高亮一律清掉，选中只靠
+   字号/字重/颜色区分，不靠框。日期页的实底按钮（取消/
+   确定/年月/日子）保留自身底色与按压缩放，只清描边与
+   tap 高亮，避免点按瞬间闪出系统框。 */
+.wheel-item-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+.wheel-item-btn:hover,
+.wheel-item-btn:active,
+.wheel-item-btn:focus,
+.wheel-item-btn:focus-visible {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+.wheel-scroll {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.date-btn {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.date-btn:hover,
+.date-btn:active,
+.date-btn:focus,
+.date-btn:focus-visible {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- 记录日期页：双滚轮 + 日历 ----
+   数字用等宽 tabular 排版，字重层次分明；滚轮上下渐隐；
+   两页切换整页滑动（确定左滑进日历、年月按钮右滑回滚轮，
+   带一点弹性）；有聊天的日子逐个淡入亮起。 */
+.num-font {
+  font-family: "Segoe UI", "SF Pro Display", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.wheel-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 22%,
+    #000 78%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 22%,
+    #000 78%,
+    transparent
+  );
+}
+@keyframes date-page-forward {
+  from { opacity: 0; transform: translateX(56px) scale(0.985); }
+  62% { opacity: 1; transform: translateX(-5px) scale(1.002); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+.date-page-forward {
+  animation: date-page-forward 440ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+@keyframes date-page-back {
+  from { opacity: 0; transform: translateX(-56px) scale(0.985); }
+  62% { opacity: 1; transform: translateX(5px) scale(1.002); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+.date-page-back {
+  animation: date-page-back 440ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+@keyframes cal-day-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.86); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.cal-day-in {
+  animation: cal-day-in 460ms var(--ease-spring) both;
+}
+/* Windows 客户端报告 prefers-reduced-motion: reduce 会冻结上面
+   全局动效；群主明确要这两页滑动与日子逐个亮起，故只对日期页
+   这几处豁免冻结，其余降级规则保留（与插队绕圈光同一处理）。 */
+@media (prefers-reduced-motion: reduce) {
+  .date-page-forward {
+    animation: date-page-forward 440ms cubic-bezier(0.22, 1.18, 0.36, 1) both !important;
+  }
+  .date-page-back {
+    animation: date-page-back 440ms cubic-bezier(0.22, 1.18, 0.36, 1) both !important;
+  }
+  .cal-day-in {
+    animation: cal-day-in 460ms var(--ease-spring) both !important;
+  }
+}
+
+/* ---- 大图/文件信息按钮去闪框（群主定版：尽量不用亮框）----
+   下载/关闭等实底按钮保留自身底色与按压缩放，只清系统
+   描边与手机 tap 高亮，点按瞬间不闪出系统框。 */
+.viewer-btn {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.viewer-btn:hover,
+.viewer-btn:active,
+.viewer-btn:focus,
+.viewer-btn:focus-visible {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- 对话框消息菜单（电脑右键 / 手机长按）----
+   手机长按不弹系统复制菜单、不选中文字，菜单由页面自己出；
+   电脑端保留正常选字。菜单/确认按钮去闪框，只留自身底色。 */
+@media (pointer: coarse) {
+  .msg-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+.msg-menu-btn {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.msg-menu-btn:hover,
+.msg-menu-btn:active,
+.msg-menu-btn:focus,
+.msg-menu-btn:focus-visible {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+@keyframes msg-menu-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.92); }
+  62% { opacity: 1; transform: translateY(-2px) scale(1.02); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.msg-menu-in {
+  animation: msg-menu-in 320ms var(--ease-spring) both;
+  transform-origin: top left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg-menu-in {
+    animation: msg-menu-in 320ms var(--ease-spring) both !important;
+  }
+}
+/* 引用虚化一行：尾巴渐隐，不全展开 */
+.quote-fade {
+  -webkit-mask-image: linear-gradient(to right, #000 72%, transparent 98%);
+  mask-image: linear-gradient(to right, #000 72%, transparent 98%);
+}
+
+/* ---- 顶部第二行：规则设计展开/缩回 ----
+   6 个等宽位置整行居中、间距一致；没展开时规则设计与
+   模式牌在中间，--top-spread 把两者向两边撑开留空隙，
+   不贴在一起。点规则设计：两边推到最左/最右，中间四项
+   从正中间冒出；再点规则设计缩回，点空白不缩回。
+   不用闪框/hover 亮框：只清系统描边与 tap 高亮，
+   悬停不改边框底色。 */
+.top-design-row {
+  --top-gap: 5px;
+  --top-spread: 15px;
+  /* 手机端没展开时规则设计胶囊向左加宽容纳字前图标，
+     右边缘与中间空隙不变；展开后加宽收回。 */
+  --rule-extra: 16px;
+}
+@media (min-width: 640px) {
+  .top-design-row {
+    --top-gap: 10px;
+    --top-spread: 22px;
+    --rule-extra: 0px;
+  }
+}
+.top-pill {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  transition:
+    left 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    width 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    transform 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    opacity 380ms ease-out,
+    background-color 220ms ease-out,
+    border-color 220ms ease-out,
+    box-shadow 220ms ease-out;
+}
+/* 规则设计字前线条图标：展开时收起消失、缩回时回来，
+   与整行推动同一节奏。 */
+.top-rule-icon {
+  transition:
+    width 420ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    margin-right 420ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    opacity 300ms ease-out,
+    transform 420ms cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+.top-pill:hover,
+.top-pill:active,
+.top-pill:focus,
+.top-pill:focus-visible {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Windows 客户端报告 prefers-reduced-motion: reduce 会冻结
+   上面全局动效；群主明确要展开/缩回的推动动画能看见，
+   故只对顶部这一行豁免冻结，其余降级规则保留。 */
+@media (prefers-reduced-motion: reduce) {
+  .top-design-row .top-pill {
+    transition:
+      left 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      width 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      transform 580ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      opacity 380ms ease-out,
+      background-color 220ms ease-out,
+      border-color 220ms ease-out,
+      box-shadow 220ms ease-out !important;
+  }
+  .top-design-row .top-rule-icon {
+    transition:
+      width 420ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      margin-right 420ms cubic-bezier(0.22, 1.18, 0.36, 1),
+      opacity 300ms ease-out,
+      transform 420ms cubic-bezier(0.22, 1.18, 0.36, 1) !important;
+  }
+}
