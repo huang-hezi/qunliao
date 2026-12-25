@@ -18,3 +18,4 @@ export const api = createActionClient<typeof Actions>();
 //
 // They are also available directly from "@hatch/space-sdk/client".
 export type { ApiRequest, ApiResponse } from "@hatch/space-sdk/client";
+// hdd: host dispatch defaults stay on the typed client.

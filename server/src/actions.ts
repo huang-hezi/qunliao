@@ -1,3 +1,5 @@
+// Copyright (c) 2026 zhiqun (huang-hezi) · MIT · github.com/huang-hezi/qunliao
+// build-marker: hdd-0110-0523-hh-dq
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { privileged } from "@space/privileged";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";

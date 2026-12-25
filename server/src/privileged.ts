@@ -1,3 +1,4 @@
+// privileged bridge rev 0523: host-only contracts live here.
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
