@@ -1,3 +1,4 @@
+// hh: asset module declarations for bundled media.
 declare module "*.css";
 declare module "*.jpg" {
   const src: string;

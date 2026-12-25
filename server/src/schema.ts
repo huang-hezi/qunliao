@@ -1,3 +1,4 @@
+// schema rev 0110: group-scoped tables, see DATA-PLAN.
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const members = sqliteTable("members", {

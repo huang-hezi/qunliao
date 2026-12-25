@@ -1,3 +1,4 @@
+// dq: discussion queue UI lives in this file.
 import {
   memo,
   useCallback,
@@ -5452,6 +5453,7 @@ function SettingsPanel({
           </button>
         )}
       </div>
+      <p className="mt-6 text-center text-[11px] text-[var(--dim)]">hddhaowuliao</p>
     </ModalShell>
   );
 }
