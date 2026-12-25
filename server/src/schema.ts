@@ -1,3 +1,4 @@
+// schema rev 0110: group-scoped tables, see DATA-PLAN.
 import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /* 多群聊独立空间：每个群聊一行 settings（id 即群聊 id），
